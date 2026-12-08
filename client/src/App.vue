@@ -1,42 +1,80 @@
 <template>
-  <div class="app">
-    <header class="top-nav">
-      <div class="nav-container">
-        <div class="logo">
-          <h1>{{ t('nav.companyName') }}</h1>
-          <span class="subtitle">{{ t('nav.subtitle') }}</span>
+  <div class="shell" :class="{ 'is-collapsed': effectiveCollapsed, 'is-overlay': tabletOverlay }">
+    <!-- Backdrop only shown on mobile, where the sidebar is an overlay drawer -->
+    <div v-if="drawerOpen" class="backdrop" @click="closeDrawer" />
+
+    <aside class="sidebar" :class="{ 'is-open': drawerOpen }">
+      <div class="sidebar-brand">
+        <span class="brand-mark" aria-hidden="true">{{ brandInitial }}</span>
+        <div class="brand-text">
+          <span class="brand-name">{{ t('nav.companyName') }}</span>
+          <span class="brand-sub">{{ t('nav.subtitle') }}</span>
         </div>
-        <nav class="nav-tabs">
-          <router-link to="/" :class="{ active: $route.path === '/' }">
-            {{ t('nav.overview') }}
-          </router-link>
-          <router-link to="/inventory" :class="{ active: $route.path === '/inventory' }">
-            {{ t('nav.inventory') }}
-          </router-link>
-          <router-link to="/orders" :class="{ active: $route.path === '/orders' }">
-            {{ t('nav.orders') }}
-          </router-link>
-          <router-link to="/spending" :class="{ active: $route.path === '/spending' }">
-            {{ t('nav.finance') }}
-          </router-link>
-          <router-link to="/demand" :class="{ active: $route.path === '/demand' }">
-            {{ t('nav.demandForecast') }}
-          </router-link>
-          <router-link to="/reports" :class="{ active: $route.path === '/reports' }">
-            Reports
-          </router-link>
-        </nav>
+      </div>
+
+      <nav class="sidebar-nav" aria-label="Main">
+        <router-link
+          v-for="item in navItems"
+          :key="item.to"
+          :to="item.to"
+          class="nav-link"
+          :class="{ active: isActive(item.to) }"
+          :aria-current="isActive(item.to) ? 'page' : undefined"
+          :aria-label="t(item.labelKey)"
+          :title="effectiveCollapsed ? t(item.labelKey) : undefined"
+        >
+          <svg class="nav-icon" viewBox="0 0 24 24" width="20" height="20" fill="none"
+               stroke="currentColor" stroke-width="1.75" stroke-linecap="round"
+               stroke-linejoin="round" aria-hidden="true">
+            <path :d="item.icon" />
+          </svg>
+          <span class="nav-label">{{ t(item.labelKey) }}</span>
+        </router-link>
+      </nav>
+
+      <div class="sidebar-footer">
         <LanguageSwitcher />
         <ProfileMenu
           @show-profile-details="showProfileDetails = true"
           @show-tasks="showTasks = true"
         />
+        <button
+          class="collapse-btn"
+          type="button"
+          :aria-expanded="String(!effectiveCollapsed)"
+          :aria-label="effectiveCollapsed ? t('nav.expand') : t('nav.collapse')"
+          :title="effectiveCollapsed ? t('nav.expand') : t('nav.collapse')"
+          @click="toggleCollapsed"
+        >
+          <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor"
+               stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path :d="effectiveCollapsed ?'M9 6l6 6-6 6' : 'M15 6l-6 6 6 6'" />
+          </svg>
+        </button>
       </div>
-    </header>
-    <FilterBar />
-    <main class="main-content">
-      <router-view />
-    </main>
+    </aside>
+
+    <div class="main">
+      <header class="topbar">
+        <button
+          class="menu-btn"
+          type="button"
+          :aria-expanded="String(drawerOpen)"
+          :aria-label="t('nav.openMenu')"
+          @click="openDrawer"
+        >
+          <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor"
+               stroke-width="1.75" stroke-linecap="round" aria-hidden="true">
+            <path d="M4 6h16M4 12h16M4 18h16" />
+          </svg>
+        </button>
+        <FilterBar />
+      </header>
+
+      <main class="content">
+        <router-view />
+      </main>
+    </div>
 
     <ProfileDetailsModal
       :is-open="showProfileDetails"
@@ -55,10 +93,12 @@
 </template>
 
 <script>
-import { ref, onMounted, computed } from 'vue'
+import { ref, watch, onMounted, onBeforeUnmount, computed } from 'vue'
+import { useRoute } from 'vue-router'
 import { api } from './api'
 import { useAuth } from './composables/useAuth'
 import { useI18n } from './composables/useI18n'
+import { useSidebar } from './composables/useSidebar'
 import FilterBar from './components/FilterBar.vue'
 import ProfileMenu from './components/ProfileMenu.vue'
 import ProfileDetailsModal from './components/ProfileDetailsModal.vue'
@@ -77,6 +117,11 @@ export default {
   setup() {
     const { currentUser } = useAuth()
     const { t } = useI18n()
+    const route = useRoute()
+    // effectiveCollapsed = saved preference on desktop, automatic rail on tablet
+    const { effectiveCollapsed, isTablet, drawerOpen, toggleCollapsed, openDrawer, closeDrawer } = useSidebar()
+    // Tablet only: rail was manually expanded, so the sidebar overlays the content
+    const tabletOverlay = computed(() => isTablet.value && !effectiveCollapsed.value)
     const showProfileDetails = ref(false)
     const showTasks = ref(false)
     const apiTasks = ref([])
@@ -146,6 +191,27 @@ export default {
       }
     }
 
+    // One source of truth for navigation; `icon` is an SVG path "d" string.
+    const navItems = [
+      { to: '/', labelKey: 'nav.overview', icon: 'M3 12l9-9 9 9M5 10v10h14V10' },
+      { to: '/inventory', labelKey: 'nav.inventory', icon: 'M21 8l-9-5-9 5v8l9 5 9-5zM3 8l9 5 9-5M12 13v8' },
+      { to: '/orders', labelKey: 'nav.orders', icon: 'M6 2h12v20l-3-2-3 2-3-2-3 2zM9 8h6M9 12h6' },
+      { to: '/spending', labelKey: 'nav.finance', icon: 'M12 2v20M17 6H9.5a3.5 3.5 0 000 7h5a3.5 3.5 0 010 7H6' },
+      { to: '/demand', labelKey: 'nav.demandForecast', icon: 'M3 17l6-6 4 4 8-8M15 7h6v6' },
+      { to: '/reports', labelKey: 'nav.reports', icon: 'M4 20V10M10 20V4M16 20v-8M22 20H2' }
+    ]
+
+    // "/" must match exactly; other items use prefix matching for nested routes.
+    const isActive = (to) => (to === '/' ? route.path === '/' : route.path.startsWith(to))
+
+    const brandInitial = computed(() => t('nav.companyName').charAt(0))
+
+    // Close the mobile drawer on navigation and on Escape.
+    watch(() => route.path, closeDrawer)
+    const onKeydown = (e) => { if (e.key === 'Escape') closeDrawer() }
+    onMounted(() => window.addEventListener('keydown', onKeydown))
+    onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
+
     onMounted(loadTasks)
 
     return {
@@ -155,7 +221,16 @@ export default {
       tasks,
       addTask,
       deleteTask,
-      toggleTask
+      toggleTask,
+      navItems,
+      isActive,
+      brandInitial,
+      effectiveCollapsed,
+      tabletOverlay,
+      drawerOpen,
+      toggleCollapsed,
+      openDrawer,
+      closeDrawer
     }
   }
 }
@@ -166,112 +241,6 @@ export default {
   margin: 0;
   padding: 0;
   box-sizing: border-box;
-}
-
-body {
-  font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, Cantarell, sans-serif;
-  background: #f8fafc;
-  color: #1e293b;
-  -webkit-font-smoothing: antialiased;
-  -moz-osx-font-smoothing: grayscale;
-}
-
-.app {
-  display: flex;
-  flex-direction: column;
-  min-height: 100vh;
-}
-
-.top-nav {
-  background: #ffffff;
-  border-bottom: 1px solid #e2e8f0;
-  box-shadow: 0 1px 3px 0 rgba(0, 0, 0, 0.05);
-  position: sticky;
-  top: 0;
-  z-index: 100;
-}
-
-.nav-container {
-  max-width: 1600px;
-  margin: 0 auto;
-  display: flex;
-  align-items: center;
-  padding: 0 2rem;
-  height: 70px;
-}
-
-.nav-container > .nav-tabs {
-  margin-left: auto;
-  margin-right: 1rem;
-}
-
-.nav-container > .language-switcher {
-  margin-right: 1rem;
-}
-
-.logo {
-  display: flex;
-  align-items: baseline;
-  gap: 0.75rem;
-}
-
-.logo h1 {
-  font-size: 1.375rem;
-  font-weight: 700;
-  color: #0f172a;
-  letter-spacing: -0.025em;
-}
-
-.subtitle {
-  font-size: 0.813rem;
-  color: #64748b;
-  font-weight: 400;
-  padding-left: 0.75rem;
-  border-left: 1px solid #e2e8f0;
-}
-
-.nav-tabs {
-  display: flex;
-  gap: 0.25rem;
-}
-
-.nav-tabs a {
-  padding: 0.625rem 1.25rem;
-  color: #64748b;
-  text-decoration: none;
-  font-weight: 500;
-  font-size: 0.938rem;
-  border-radius: 6px;
-  transition: all 0.2s ease;
-  position: relative;
-}
-
-.nav-tabs a:hover {
-  color: #0f172a;
-  background: #f1f5f9;
-}
-
-.nav-tabs a.active {
-  color: #2563eb;
-  background: #eff6ff;
-}
-
-.nav-tabs a.active::after {
-  content: '';
-  position: absolute;
-  bottom: -1px;
-  left: 0;
-  right: 0;
-  height: 2px;
-  background: #2563eb;
-}
-
-.main-content {
-  flex: 1;
-  max-width: 1600px;
-  width: 100%;
-  margin: 0 auto;
-  padding: 1.5rem 2rem;
 }
 
 .page-header {
@@ -293,7 +262,7 @@ body {
 
 .stats-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr));
   gap: 1.25rem;
   margin-bottom: 1.5rem;
 }
@@ -482,5 +451,180 @@ tbody tr:hover {
   border-radius: 8px;
   margin: 1rem 0;
   font-size: 0.938rem;
+}
+</style>
+
+<style scoped>
+.shell {
+  display: grid;
+  grid-template-columns: var(--sidebar-w) minmax(0, 1fr);
+  min-height: 100vh;
+  min-height: 100dvh;
+  transition: grid-template-columns var(--duration) var(--ease);
+}
+.shell.is-collapsed { grid-template-columns: var(--sidebar-w-collapsed) minmax(0, 1fr); }
+
+/* No overflow:hidden on the sidebar so footer popovers can extend outside it */
+.sidebar {
+  position: sticky;
+  top: 0;
+  height: 100vh;
+  height: 100dvh;
+  display: flex;
+  flex-direction: column;
+  background: var(--color-sidebar-bg);
+  color: var(--color-sidebar-text);
+  border-right: 1px solid var(--color-sidebar-border);
+  z-index: var(--z-sidebar);
+}
+.sidebar-brand {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  height: var(--topbar-h);
+  flex: none;
+  padding: 0 var(--space-4);
+  border-bottom: 1px solid var(--color-sidebar-border);
+  color: var(--color-sidebar-text-active);
+  white-space: nowrap;
+  overflow: hidden;
+}
+.brand-mark {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border-radius: var(--radius-md);
+  background: var(--color-accent);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-semibold);
+}
+.brand-text { display: flex; flex-direction: column; min-width: 0; line-height: 1.2; }
+.brand-name {
+  font-weight: var(--weight-semibold);
+  font-size: var(--text-sm);
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.brand-sub {
+  font-size: var(--text-xs);
+  color: var(--color-sidebar-text);
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.sidebar-nav {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  padding: var(--space-4) var(--space-3);
+  overflow-y: auto;
+}
+.nav-link {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  height: 40px;
+  padding: 0 var(--space-3);
+  border-radius: var(--radius-md);
+  color: inherit;
+  text-decoration: none;
+  font-weight: var(--weight-medium);
+  white-space: nowrap;
+  transition: background var(--duration) var(--ease), color var(--duration) var(--ease);
+}
+.nav-link:hover { background: var(--color-sidebar-hover); color: var(--color-sidebar-text-active); }
+.nav-link.active {
+  background: var(--color-sidebar-active);
+  color: var(--color-sidebar-text-active);
+  box-shadow: inset 2px 0 0 var(--color-accent);
+}
+.nav-icon { flex: none; }
+.sidebar-footer {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: var(--space-3);
+  border-top: 1px solid var(--color-sidebar-border);
+}
+.collapse-btn, .menu-btn {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border: 0;
+  border-radius: var(--radius-md);
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+}
+.collapse-btn { align-self: flex-end; }
+.collapse-btn:hover { background: var(--color-sidebar-hover); color: var(--color-sidebar-text-active); }
+
+/* Collapsed rail: icons only, centered */
+.is-collapsed .brand-text,
+.is-collapsed .nav-label { display: none; }
+.is-collapsed .sidebar-brand { justify-content: center; padding: 0; }
+.is-collapsed .nav-link { justify-content: center; padding: 0; }
+.is-collapsed .collapse-btn { align-self: center; }
+
+.main { min-width: 0; display: flex; flex-direction: column; }
+.topbar {
+  position: sticky;
+  top: 0;
+  z-index: var(--z-topbar);
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
+  min-height: var(--topbar-h);
+  padding: var(--space-2) var(--space-6);
+  background: var(--color-surface);
+  border-bottom: 1px solid var(--color-border);
+}
+.menu-btn { display: none; color: var(--color-text); }
+.menu-btn:hover { background: var(--color-surface-muted); }
+.content {
+  flex: 1;
+  width: 100%;
+  max-width: var(--content-max-w);
+  margin: 0 auto;
+  padding: var(--space-8) var(--space-6);
+}
+
+/*
+ * Tablet (769px-1024px): the grid column stays at the 64px rail width. When the user
+ * expands the sidebar it grows to full width and overlaps the content (sticky item
+ * wider than its grid cell) so the page never reflows or gets squeezed.
+ */
+@media (min-width: 769px) and (max-width: 1024px) {
+  .shell, .shell.is-collapsed { grid-template-columns: var(--sidebar-w-collapsed) minmax(0, 1fr); }
+  .sidebar { width: var(--sidebar-w-collapsed); transition: width var(--duration) var(--ease); }
+  .shell.is-overlay .sidebar { width: var(--sidebar-w); box-shadow: var(--shadow-lg); }
+}
+
+/* Mobile: sidebar becomes an overlay drawer (768px matches --breakpoint-mobile) */
+@media (max-width: 768px) {
+  .shell, .shell.is-collapsed { grid-template-columns: minmax(0, 1fr); }
+  .sidebar {
+    position: fixed;
+    inset: 0 auto 0 0;
+    width: var(--sidebar-w);
+    transform: translateX(-100%);
+    transition: transform var(--duration) var(--ease);
+    z-index: var(--z-drawer);
+  }
+  .sidebar.is-open { transform: translateX(0); box-shadow: var(--shadow-lg); }
+  /* Icon-only rail makes no sense in a drawer: always show labels */
+  .is-collapsed .brand-text { display: flex; }
+  .is-collapsed .nav-label { display: inline; }
+  .is-collapsed .sidebar-brand { justify-content: flex-start; padding: 0 var(--space-4); }
+  .is-collapsed .nav-link { justify-content: flex-start; padding: 0 var(--space-3); }
+  .collapse-btn { display: none; }
+  .menu-btn { display: grid; }
+  .backdrop { position: fixed; inset: 0; background: rgba(15, 23, 42, 0.5); z-index: var(--z-backdrop); }
+  .content { padding: var(--space-6) var(--space-4); }
+  .topbar { padding: var(--space-2) var(--space-4); }
 }
 </style>
