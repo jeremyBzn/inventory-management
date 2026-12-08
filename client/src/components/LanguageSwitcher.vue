@@ -93,56 +93,80 @@ const selectLanguage = (locale) => {
   position: relative;
 }
 
+/* Dark sidebar footer button; icon-only in the collapsed rail */
 .language-button {
+  width: 100%;
   display: flex;
   align-items: center;
-  gap: 0.5rem;
-  padding: 0.5rem 0.875rem;
-  background: white;
-  border: 1px solid #e2e8f0;
-  border-radius: 8px;
+  gap: var(--space-3);
+  padding: var(--space-2);
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: var(--radius-md);
   cursor: pointer;
-  transition: all 0.2s ease;
+  transition: background var(--duration) var(--ease);
   font-family: inherit;
-  font-size: 0.875rem;
-  color: #334155;
+  font-size: var(--text-sm);
+  color: var(--color-sidebar-text);
 }
 
 .language-button:hover {
-  background: #f8fafc;
-  border-color: #cbd5e1;
+  background: var(--color-sidebar-hover);
+  color: var(--color-sidebar-text-active);
 }
 
 .globe-icon {
-  color: #64748b;
   flex-shrink: 0;
+  margin: 0 var(--space-1);
 }
 
 .language-label {
-  font-weight: 500;
+  flex: 1;
+  text-align: left;
+  font-weight: var(--weight-medium);
 }
 
 .chevron {
-  color: #64748b;
-  transition: transform 0.2s ease;
+  color: var(--color-sidebar-text);
+  /* Popover opens upward: chevron points up when closed */
+  transform: rotate(180deg);
+  transition: transform var(--duration) var(--ease);
   flex-shrink: 0;
 }
 
 .chevron-open {
-  transform: rotate(180deg);
+  transform: rotate(0deg);
 }
 
+/* Whole selector inside :global(): Vue's scoped compiler drops the descendant part of
+   `:global(.x) .y`, so the rail rules never matched. Rail only applies above the mobile drawer. */
+@media (min-width: 769px) {
+  :global(.is-collapsed .language-switcher .language-label),
+  :global(.is-collapsed .language-switcher .chevron) { display: none; }
+  :global(.is-collapsed .language-switcher .language-button) { justify-content: center; padding: var(--space-2) 0; }
+}
+
+/* Popover opens upward and outward (right of the sidebar) so it is never clipped */
 .dropdown-menu {
   position: absolute;
-  top: calc(100% + 0.5rem);
-  right: 0;
+  bottom: 0;
+  left: calc(100% + var(--space-3));
   min-width: 160px;
-  background: white;
-  border: 1px solid #e2e8f0;
-  border-radius: 10px;
-  box-shadow: 0 10px 25px rgba(0, 0, 0, 0.1);
-  z-index: 1000;
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-lg);
+  z-index: var(--z-drawer);
   overflow: hidden;
+}
+
+/* In the mobile drawer there is no room to the right: open above instead */
+@media (max-width: 768px) {
+  .dropdown-menu {
+    bottom: calc(100% + var(--space-2));
+    left: 0;
+    width: calc(var(--sidebar-w) - 2 * var(--space-3));
+  }
 }
 
 .dropdown-item {
@@ -150,26 +174,26 @@ const selectLanguage = (locale) => {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 0.75rem;
-  padding: 0.75rem 1rem;
+  gap: var(--space-3);
+  padding: var(--space-3) var(--space-4);
   background: none;
   border: none;
   text-align: left;
   cursor: pointer;
-  transition: background 0.15s ease;
+  transition: background var(--duration) var(--ease);
   font-family: inherit;
-  font-size: 0.875rem;
-  font-weight: 500;
-  color: #334155;
+  font-size: var(--text-sm);
+  font-weight: var(--weight-medium);
+  color: var(--color-text);
 }
 
 .dropdown-item:hover {
-  background: #f8fafc;
+  background: var(--color-surface-muted);
 }
 
 .dropdown-item.active {
-  background: #eff6ff;
-  color: #2563eb;
+  background: var(--color-accent-soft);
+  color: var(--color-accent);
 }
 
 .language-name {
@@ -177,7 +201,7 @@ const selectLanguage = (locale) => {
 }
 
 .check-icon {
-  color: #2563eb;
+  color: var(--color-accent);
   flex-shrink: 0;
 }
 </style>
